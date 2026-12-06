@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Live Chat</title>
+  <style>
+    body { font-family: sans-serif; max-width: 500px; margin: 20px auto; padding: 10px; }
+    #chat-box { border: 1px solid #ccc; height: 300px; overflow-y: scroll; padding: 10px; margin-bottom: 10px; background: #f9f9f9; }
+    .msg { margin-bottom: 8px; }
+    .sender { font-weight: bold; color: #0066cc; }
+    .notice { font-size: 12px; color: #666; margin-bottom: 10px; }
+    input, button { padding: 8px; margin: 4px 0; }
+    #message-input { width: 70%; }
+  </style>
+</head>
+<body>
+
+  <h2>Live Private Chat</h2>
+
+  <!-- Setup Section -->
+  <div id="setup">
+    <input type="text" id="username" placeholder="Your Name" />
+    <input type="text" id="room-id" placeholder="Secret Room ID (e.g. chat123)" />
+    <button onclick="joinRoom()">Join Chat</button>
+  </div>
+
+  <!-- Chat Section -->
+  <div id="chat-area" style="display:none;">
+    <p>Room: <strong id="current-room"></strong></p>
+    <p class="notice">⏳ Messages automatically disappear after 5 days.</p>
+    <div id="chat-box"></div>
+    <input type="text" id="message-input" placeholder="Type a message..." />
+    <button onclick="sendMessage()">Send</button>
+  </div>
+
+  <!-- Firebase SDKs -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+    import { getDatabase, ref, push, onChildAdded, remove, child } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyCFN77VaMSef4joXCPExVIKEqVi1Yx9KL4",
+      authDomain: "chat-87042.firebaseapp.com",
+      databaseURL: "https://chat-87042-default-rtdb.asia-southeast1.firebasedatabase.app",
+      projectId: "chat-87042",
+      storageBucket: "chat-87042.firebasestorage.app",
+      messagingSenderId: "550445871106",
+      appId: "1:550445871106:web:13f16a21819d2b7df3771b",
+      measurementId: "G-GEJ3K25TWB"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const db = getDatabase(app);
+
+    const FIVE_DAYS_MS = 5 * 24 * 60 * 60 * 1000;
+
+    let currentUser = "";
+    let roomRef = null;
+
+    window.joinRoom = function() {
+      currentUser = document.getElementById("username").value.trim();
+      const roomId = document.getElementById("room-id").value.trim();
+
+      if (!currentUser || !roomId) {
+        alert("Please enter both your name and a Room ID.");
+        return;
+      }
+
+      document.getElementById("setup").style.display = "none";
+      document.getElementById("chat-area").style.display = "block";
+      document.getElementById("current-room").innerText = roomId;
+
+      roomRef = ref(db, "rooms/" + roomId);
+
+      onChildAdded(roomRef, (snapshot) => {
+        const data = snapshot.val();
+        const now = Date.now();
+
+        if (!data) {
+          return;
+        }
+
+        // Check if message is older than 5 days (or missing a timestamp)
+        if (!data.timestamp || (now - data.timestamp) > FIVE_DAYS_MS) {
+          // Permanently delete the expired message from Firebase
+          remove(child(roomRef, snapshot.key)).catch((error) => {
+            console.error("Could not delete expired message:", error);
+          });
+          return; // Stop here so it doesn't show on screen
+        }
+
+        // Otherwise, display the valid message
+        const chatBox = document.getElementById("chat-box");
+        const msgDiv = document.createElement("div");
+        msgDiv.className = "msg";
+        const senderSpan = document.createElement("span");
+        senderSpan.className = "sender";
+        senderSpan.textContent = `${data.name || "Unknown"}:`;
+        msgDiv.appendChild(senderSpan);
+        msgDiv.appendChild(document.createTextNode(` ${data.text || ""}`));
+        chatBox.appendChild(msgDiv);
+        chatBox.scrollTop = chatBox.scrollHeight;
+      }, (error) => {
+        console.error("Could not listen for messages:", error);
+        alert("Could not load chat messages. Please check your connection.");
+      });
+    };
+
+    window.sendMessage = function() {
+      const input = document.getElementById("message-input");
+      const text = input.value.trim();
+      if (text && roomRef) {
+        push(roomRef, {
+          name: currentUser,
+          text: text,
+          timestamp: Date.now() // Saves exact time message was sent
+        }).catch((error) => {
+          console.error("Could not send message:", error);
+          alert("Could not send your message. Please try again.");
+        });
+        input.value = "";
+      }
+    };
+  </script>
+</body>
+</html>
