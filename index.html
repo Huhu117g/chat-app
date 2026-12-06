@@ -206,40 +206,16 @@
     <section id="profile-screen" class="screen" aria-labelledby="profile-heading" hidden>
       <div class="page-heading"><div><div class="eyebrow">Your space</div><h1 id="profile-heading">Profile</h1><p>Your study activity is saved on this device.</p></div></div>
       <section class="profile-chat-link">
-        <div><h3>Private chat</h3><p>Open the existing private chat and join a room.</p></div>
-        <button class="button primary" id="open-chat" type="button" aria-controls="private-chat" aria-expanded="false">Open private chat</button>
+        <div><h3>Live Lessons</h3><p>Open the Lesson rooms by ID and Username.</p></div>
+        <button class="button primary" id="open-chat" type="button" aria-controls="private-chat" aria-expanded="false">Start Lesson</button>
       </section>
       <section id="private-chat" hidden aria-label="Private chat">
-        <div class="panel">
-          <h2>Unlock the chat</h2>
-          <p class="challenge-copy">Tap three tips in order: set up a space, protect your identity, then start talking.</p>
-          <div class="tips" aria-label="Chat tips">
-            <button class="tip" type="button" data-tip="room" aria-pressed="false">
-              <span class="tip-title">Choose a room</span>
-              <span class="tip-detail">Pick a room ID to create a place for your conversation.</span>
-            </button>
-            <button class="tip" type="button" data-tip="vanish" aria-pressed="false">
-              <span class="tip-title">Messages fade away</span>
-              <span class="tip-detail">Messages older than five days are removed automatically.</span>
-            </button>
-            <button class="tip" type="button" data-tip="privacy" aria-pressed="false">
-              <span class="tip-title">Keep it private</span>
-              <span class="tip-detail">Use a nickname and avoid sharing personal details.</span>
-            </button>
-            <button class="tip" type="button" data-tip="conversation" aria-pressed="false">
-              <span class="tip-title">Start a conversation</span>
-              <span class="tip-detail">Once you are in a room, say hello and send a message.</span>
-            </button>
-          </div>
-          <p id="challenge-progress" class="progress" aria-live="polite">Step 1 of 3</p>
-        </div>
-
         <section id="setup" class="panel" aria-labelledby="setup-title" hidden>
           <h2 id="setup-title">Join your room</h2>
           <p class="challenge-copy">Choose a name and enter the room ID you want to join.</p>
           <div class="form-row">
             <input type="text" id="username" placeholder="Your name" aria-label="Your name" autocomplete="nickname">
-            <input type="text" id="room-id" placeholder="Room ID (e.g. chat123)" aria-label="Room ID">
+            <input type="text" id="room-id" placeholder="Room ID (e.g. LessonName)" aria-label="Room ID">
           </div>
           <div class="form-row">
             <button class="primary" type="button" onclick="joinRoom()">Join chat</button>
@@ -248,7 +224,7 @@
 
         <section id="chat-area" class="panel" aria-label="Chat room" hidden>
           <p class="room-line">Room: <strong id="current-room"></strong></p>
-          <p class="notice">Messages automatically disappear after 5 days.</p>
+          <p class="notice">Messages automatically disappear after 90 days.</p>
           <div id="chat-box"></div>
           <div class="form-row">
             <input type="text" id="message-input" placeholder="Type a message..." aria-label="Message">
@@ -293,40 +269,21 @@
     const app = initializeApp(firebaseConfig);
     const db = getDatabase(app);
 
-    const FIVE_DAYS_MS = 5 * 24 * 60 * 60 * 1000;
+    const NT_DAYS_MS = 90 * 24 * 60 * 60 * 1000;
 
     let currentUser = "";
     let roomRef = null;
-    const challengeSequence = ["room", "privacy", "conversation"];
-    let challengeStep = 0;
+document.getElementById("open-chat").addEventListener("click", () => {
+  const chat = document.getElementById("private-chat");
+  const button = document.getElementById("open-chat");
 
-    const challenge = document.getElementById("challenge");
-    const challengeProgress = document.getElementById("challenge-progress");
-    const tipButtons = [...document.querySelectorAll(".tip")];
+  chat.hidden = !chat.hidden;
 
-    tipButtons.forEach((button) => {
-      button.addEventListener("click", () => {
-        if (button.dataset.tip !== challengeSequence[challengeStep]) {
-          challengeStep = 0;
-          tipButtons.forEach((tip) => tip.setAttribute("aria-pressed", "false"));
-          challengeProgress.textContent = "Not quite — start again with the room tip. Step 1 of 3";
-          return;
-        }
-
-        button.setAttribute("aria-pressed", "true");
-        challengeStep += 1;
-
-        if (challengeStep === challengeSequence.length) {
-          challenge.hidden = true;
-          document.getElementById("setup").hidden = false;
-          challengeProgress.textContent = "Challenge complete. You can now join a room.";
-          document.getElementById("username").focus();
-          return;
-        }
-
-        challengeProgress.textContent = `Nice! Step ${challengeStep + 1} of 3`;
-      });
-    });
+  button.setAttribute("aria-expanded", String(!chat.hidden));
+  button.textContent = chat.hidden
+    ? "Open private chat"
+    : "Close private chat";
+});
 
     window.joinRoom = function() {
       currentUser = document.getElementById("username").value.trim();
@@ -351,8 +308,8 @@
           return;
         }
 
-        // Check if message is older than 5 days (or missing a timestamp)
-        if (!data.timestamp || (now - data.timestamp) > FIVE_DAYS_MS) {
+        // Check if message is older than 90 days (or missing a timestamp)
+        if (!data.timestamp || (now - data.timestamp) > NT_DAYS_MS) {
           // Permanently delete the expired message from Firebase
           remove(child(roomRef, snapshot.key)).catch((error) => {
             console.error("Could not delete expired message:", error);
