@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Live Chat</title>
+  <title>Study Space | Study Tips &amp; Productivity</title>
   <style>
     :root {
       color-scheme: light;
@@ -99,62 +99,181 @@
       #message-input { flex-basis: 100%; }
     }
   </style>
+  <link rel="stylesheet" href="study.css">
 </head>
 <body>
-<main class="page">
-  <header>
-    <div class="eyebrow">A little guide to private chat</div>
-    <h1>Find your way in.</h1>
-    <p class="intro">Explore a few quick tips, solve the click challenge, and then join your chat room.</p>
+<div class="app-shell">
+  <header class="topbar">
+    <div class="brand"><span class="brand-mark" aria-hidden="true">✦</span> STUDY / SPACE</div>
+    <div class="top-actions"><span class="top-label">Your learning dashboard</span><span class="avatar" aria-label="Student profile">S</span></div>
   </header>
 
-  <section id="challenge" class="panel" aria-labelledby="challenge-title">
-    <h2 id="challenge-title">Unlock the chat</h2>
-    <p class="challenge-copy">Tap three tips in order: set up a space, protect your identity, then start talking.</p>
-    <div class="tips" aria-label="Chat tips">
-      <button class="tip" type="button" data-tip="room" aria-pressed="false">
-        <span class="tip-title">Choose a room</span>
-        <span class="tip-detail">Pick a room ID to create a place for your conversation.</span>
-      </button>
-      <button class="tip" type="button" data-tip="vanish" aria-pressed="false">
-        <span class="tip-title">Messages fade away</span>
-        <span class="tip-detail">Messages older than five days are removed automatically.</span>
-      </button>
-      <button class="tip" type="button" data-tip="privacy" aria-pressed="false">
-        <span class="tip-title">Keep it private</span>
-        <span class="tip-detail">Use a nickname and avoid sharing personal details.</span>
-      </button>
-      <button class="tip" type="button" data-tip="conversation" aria-pressed="false">
-        <span class="tip-title">Start a conversation</span>
-        <span class="tip-detail">Once you are in a room, say hello and send a message.</span>
-      </button>
-    </div>
-    <p id="challenge-progress" class="progress" aria-live="polite">Step 1 of 3</p>
-  </section>
+  <label class="search-wrap">
+    <span class="visually-hidden">Search study tips</span>
+    <input class="search-input" id="study-search" type="search" placeholder="Search study tips..." autocomplete="off">
+  </label>
 
-  <section id="setup" class="panel" aria-labelledby="setup-title" hidden>
-    <h2 id="setup-title">Join your room</h2>
-    <p class="challenge-copy">Choose a name and enter the room ID you want to join.</p>
-    <div class="form-row">
-      <input type="text" id="username" placeholder="Your name" aria-label="Your name" autocomplete="nickname">
-      <input type="text" id="room-id" placeholder="Room ID (e.g. chat123)" aria-label="Room ID">
-    </div>
-    <div class="form-row">
-      <button class="primary" type="button" onclick="joinRoom()">Join chat</button>
-    </div>
-  </section>
+  <main>
+    <section id="home-screen" class="screen" aria-labelledby="welcome-title">
+      <div class="hero">
+        <div>
+          <div class="eyebrow" id="welcome-date"></div>
+          <h1 id="welcome-title">Level Up Your Learning</h1>
+          <p class="hero-copy">Small, smart habits can change the way you learn. Find a technique that fits your day and make your next study session count.</p>
+        </div>
+        <aside class="quote" aria-label="Daily motivational quote">
+          <span class="quote-mark" aria-hidden="true">“</span>
+          <blockquote id="daily-quote"></blockquote>
+          <cite id="quote-author"></cite>
+        </aside>
+      </div>
 
-  <section id="chat-area" class="panel" aria-label="Chat room" hidden>
-    <p class="room-line">Room: <strong id="current-room"></strong></p>
-    <p class="notice">Messages automatically disappear after 5 days.</p>
-    <div id="chat-box"></div>
-    <div class="form-row">
-      <input type="text" id="message-input" placeholder="Type a message..." aria-label="Message">
-      <button class="primary" type="button" onclick="sendMessage()">Send</button>
-    </div>
-  </section>
-</main>
+      <div class="dashboard-grid">
+        <section class="feature-card" aria-labelledby="tip-of-day-heading">
+          <div class="feature-label">✦ Tip of the day</div>
+          <div class="feature-tip">
+            <div>
+              <h2 id="tip-of-day-title"></h2>
+              <p id="tip-of-day-copy"></p>
+              <button class="text-button" id="daily-tip-details" type="button">Explore this tip →</button>
+            </div>
+            <span class="tip-of-day-icon" aria-hidden="true">✧</span>
+          </div>
+        </section>
+        <section class="challenge-card" aria-labelledby="daily-challenge-heading">
+          <div class="feature-label">Today's study challenge</div>
+          <h2 id="daily-challenge-heading">Make one idea stick</h2>
+          <p>Spend a few focused minutes applying <strong id="daily-challenge-tip"></strong>. Mark it done when you've put the technique into practice.</p>
+          <button class="button primary" id="daily-challenge-action" type="button">Mark challenge complete</button>
+        </section>
+      </div>
 
+      <section class="section-block" aria-labelledby="categories-heading">
+        <div class="section-heading">
+          <div><h2 id="categories-heading">Explore study categories</h2><p>Practical ideas for every part of your learning routine.</p></div>
+          <button class="text-button" id="browse-categories" type="button">View all →</button>
+        </div>
+        <div class="category-grid" id="home-categories"></div>
+      </section>
+
+      <section class="section-block" aria-labelledby="popular-heading">
+        <div class="section-heading"><div><h2 id="popular-heading">Most popular tips</h2><p>Reader favourites to get you started.</p></div></div>
+        <div class="tip-grid" id="popular-tips"></div>
+      </section>
+
+      <section class="section-block" aria-labelledby="recent-heading">
+        <div class="section-heading"><div><h2 id="recent-heading">Recently added</h2><p>Fresh strategies from across the library.</p></div></div>
+        <div class="tip-grid" id="recently-added-tips"></div>
+      </section>
+
+      <section class="section-block" id="recently-viewed-section" aria-labelledby="viewed-heading" hidden>
+        <div class="section-heading"><div><h2 id="viewed-heading">Recently viewed</h2><p>Pick up where you left off.</p></div></div>
+        <div class="tip-grid" id="recently-viewed-tips"></div>
+      </section>
+
+      <section class="section-block" aria-labelledby="goals-heading">
+        <div class="section-heading"><div><h2 id="goals-heading">Weekly study goals</h2><p>Your progress updates as you save, finish, and explore.</p></div></div>
+        <div class="goal-grid" id="weekly-goals"></div>
+      </section>
+    </section>
+
+    <section id="explore-screen" class="screen" aria-labelledby="explore-heading" hidden>
+      <div class="page-heading"><div><div class="eyebrow">Find your next study habit</div><h1 id="explore-heading">Explore</h1><p>Browse a category or search the whole study library.</p></div></div>
+      <div class="category-grid" id="explore-categories"></div>
+      <section class="section-block" id="search-results-section" aria-labelledby="search-results-title" hidden>
+        <div class="section-heading"><div><h2 id="search-results-title"></h2><p>Search titles, explanations, steps, examples, and categories.</p></div></div>
+        <div class="tip-grid" id="search-results"></div>
+      </section>
+    </section>
+
+    <section id="category-screen" class="screen" aria-labelledby="category-title" hidden>
+      <div class="page-heading">
+        <div><div class="eyebrow">Study category</div><h1 id="category-title"></h1><p id="category-description"></p></div>
+        <button class="back-button" id="back-to-explore" type="button">← All categories</button>
+      </div>
+      <div class="tip-grid" id="category-tips"></div>
+    </section>
+
+    <section id="saved-screen" class="screen" aria-labelledby="saved-heading" hidden>
+      <div class="page-heading"><div><div class="eyebrow">Your personal library</div><h1 id="saved-heading">Saved tips <span id="saved-count"></span></h1><p>Keep useful strategies close for your next study session.</p></div></div>
+      <div class="tip-grid" id="saved-tips"></div>
+      <section class="section-block" aria-labelledby="completed-heading">
+        <div class="section-heading"><div><h2 id="completed-heading">Completed tips</h2><p>Review the strategies you've put into practice.</p></div></div>
+        <div class="tip-grid" id="completed-tips"></div>
+      </section>
+    </section>
+
+    <section id="profile-screen" class="screen" aria-labelledby="profile-heading" hidden>
+      <div class="page-heading"><div><div class="eyebrow">Your space</div><h1 id="profile-heading">Profile</h1><p>Your study activity is saved on this device.</p></div></div>
+      <section class="profile-chat-link">
+        <div><h3>Private chat</h3><p>Open the existing private chat and join a room.</p></div>
+        <button class="button primary" id="open-chat" type="button" aria-controls="private-chat" aria-expanded="false">Open private chat</button>
+      </section>
+      <section id="private-chat" hidden aria-label="Private chat">
+        <div class="panel">
+          <h2>Unlock the chat</h2>
+          <p class="challenge-copy">Tap three tips in order: set up a space, protect your identity, then start talking.</p>
+          <div class="tips" aria-label="Chat tips">
+            <button class="tip" type="button" data-tip="room" aria-pressed="false">
+              <span class="tip-title">Choose a room</span>
+              <span class="tip-detail">Pick a room ID to create a place for your conversation.</span>
+            </button>
+            <button class="tip" type="button" data-tip="vanish" aria-pressed="false">
+              <span class="tip-title">Messages fade away</span>
+              <span class="tip-detail">Messages older than five days are removed automatically.</span>
+            </button>
+            <button class="tip" type="button" data-tip="privacy" aria-pressed="false">
+              <span class="tip-title">Keep it private</span>
+              <span class="tip-detail">Use a nickname and avoid sharing personal details.</span>
+            </button>
+            <button class="tip" type="button" data-tip="conversation" aria-pressed="false">
+              <span class="tip-title">Start a conversation</span>
+              <span class="tip-detail">Once you are in a room, say hello and send a message.</span>
+            </button>
+          </div>
+          <p id="challenge-progress" class="progress" aria-live="polite">Step 1 of 3</p>
+        </div>
+
+        <section id="setup" class="panel" aria-labelledby="setup-title" hidden>
+          <h2 id="setup-title">Join your room</h2>
+          <p class="challenge-copy">Choose a name and enter the room ID you want to join.</p>
+          <div class="form-row">
+            <input type="text" id="username" placeholder="Your name" aria-label="Your name" autocomplete="nickname">
+            <input type="text" id="room-id" placeholder="Room ID (e.g. chat123)" aria-label="Room ID">
+          </div>
+          <div class="form-row">
+            <button class="primary" type="button" onclick="joinRoom()">Join chat</button>
+          </div>
+        </section>
+
+        <section id="chat-area" class="panel" aria-label="Chat room" hidden>
+          <p class="room-line">Room: <strong id="current-room"></strong></p>
+          <p class="notice">Messages automatically disappear after 5 days.</p>
+          <div id="chat-box"></div>
+          <div class="form-row">
+            <input type="text" id="message-input" placeholder="Type a message..." aria-label="Message">
+            <button class="primary" type="button" onclick="sendMessage()">Send</button>
+          </div>
+        </section>
+      </section>
+    </section>
+  </main>
+</div>
+
+<nav class="bottom-nav" aria-label="Main navigation">
+  <div class="nav-inner">
+    <button class="nav-item" type="button" data-screen="home-screen" aria-current="page"><span class="nav-icon" aria-hidden="true">⌂</span>Home</button>
+    <button class="nav-item" type="button" data-screen="explore-screen"><span class="nav-icon" aria-hidden="true">⌕</span>Explore</button>
+    <button class="nav-item" type="button" data-screen="saved-screen"><span class="nav-icon" aria-hidden="true">♡</span>Saved</button>
+    <button class="nav-item" type="button" data-screen="profile-screen"><span class="nav-icon" aria-hidden="true">◉</span>Profile</button>
+  </div>
+</nav>
+
+<dialog id="tip-dialog" aria-labelledby="tip-dialog-title">
+  <div id="tip-dialog-content" class="dialog-content"></div>
+</dialog>
+
+  <script type="module" src="dashboard.js"></script>
   <!-- Firebase SDKs -->
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
