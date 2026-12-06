@@ -5,34 +5,155 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Live Chat</title>
   <style>
-    body { font-family: sans-serif; max-width: 500px; margin: 20px auto; padding: 10px; }
-    #chat-box { border: 1px solid #ccc; height: 300px; overflow-y: scroll; padding: 10px; margin-bottom: 10px; background: #f9f9f9; }
-    .msg { margin-bottom: 8px; }
-    .sender { font-weight: bold; color: #0066cc; }
-    .notice { font-size: 12px; color: #666; margin-bottom: 10px; }
-    input, button { padding: 8px; margin: 4px 0; }
-    #message-input { width: 70%; }
+    :root {
+      color-scheme: light;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      color: #172033;
+      background: #f4f6fb;
+      font-synthesis: none;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      min-height: 100vh;
+      margin: 0;
+      padding: 48px 20px;
+      background: radial-gradient(circle at 15% 5%, #e1eaff 0, transparent 32%), #f4f6fb;
+    }
+
+    [hidden] { display: none !important; }
+
+    .page { width: min(100%, 760px); margin: 0 auto; }
+    .eyebrow { color: #5267bd; font-size: 0.78rem; font-weight: 750; letter-spacing: 0.12em; text-transform: uppercase; }
+    h1 { margin: 8px 0; font-size: clamp(2rem, 6vw, 3rem); letter-spacing: -0.045em; }
+    .intro { max-width: 580px; margin: 0; color: #647087; line-height: 1.65; }
+
+    .panel {
+      margin-top: 28px;
+      padding: clamp(20px, 5vw, 32px);
+      border: 1px solid #e4e8f1;
+      border-radius: 22px;
+      background: rgba(255, 255, 255, 0.94);
+      box-shadow: 0 18px 55px rgba(37, 51, 91, 0.09);
+    }
+
+    .panel h2 { margin: 0; font-size: 1.25rem; }
+    .challenge-copy { margin: 8px 0 18px; color: #647087; line-height: 1.55; }
+    .tips { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+
+    .tip {
+      min-height: 112px;
+      padding: 16px;
+      border: 1px solid #e2e7f1;
+      border-radius: 15px;
+      background: #fff;
+      color: inherit;
+      text-align: left;
+      cursor: pointer;
+      transition: border-color 150ms ease, background 150ms ease, transform 150ms ease;
+    }
+
+    .tip:hover { transform: translateY(-2px); border-color: #9cacee; }
+    .tip:focus-visible, input:focus-visible, button:focus-visible { outline: 3px solid #aebafa; outline-offset: 3px; }
+    .tip[aria-pressed="true"] { border-color: #6177d8; background: #f0f3ff; }
+    .tip-title { display: block; margin-bottom: 6px; font-weight: 750; }
+    .tip-detail { display: block; color: #647087; font-size: 0.9rem; line-height: 1.45; }
+    .progress { min-height: 24px; margin: 14px 0 0; color: #5267bd; font-size: 0.9rem; font-weight: 650; }
+
+    .form-row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
+    input {
+      min-width: 0;
+      flex: 1 1 220px;
+      padding: 12px 14px;
+      border: 1px solid #d9deea;
+      border-radius: 11px;
+      background: #fff;
+      color: inherit;
+      font: inherit;
+    }
+
+    button.primary {
+      padding: 12px 18px;
+      border: 0;
+      border-radius: 11px;
+      background: #5267bd;
+      color: #fff;
+      font: inherit;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    button.primary:hover { background: #4055aa; }
+    .room-line { margin: 0 0 8px; color: #647087; }
+    .notice { margin: 0 0 12px; color: #647087; font-size: 0.85rem; }
+    #chat-box { height: 320px; overflow-y: auto; padding: 14px; border: 1px solid #e2e7f1; border-radius: 14px; background: #f8f9fc; }
+    .msg { margin-bottom: 10px; line-height: 1.5; overflow-wrap: anywhere; }
+    .sender { color: #5267bd; font-weight: 750; }
+    #message-input { flex-basis: 0; }
+
+    @media (max-width: 540px) {
+      body { padding: 28px 14px; }
+      .tips { grid-template-columns: 1fr; }
+      .tip { min-height: 0; }
+      #message-input { flex-basis: 100%; }
+    }
   </style>
 </head>
 <body>
+<main class="page">
+  <header>
+    <div class="eyebrow">A little guide to private chat</div>
+    <h1>Find your way in.</h1>
+    <p class="intro">Explore a few quick tips, solve the click challenge, and then join your chat room.</p>
+  </header>
 
-  <h2>Live Private Chat</h2>
+  <section id="challenge" class="panel" aria-labelledby="challenge-title">
+    <h2 id="challenge-title">Unlock the chat</h2>
+    <p class="challenge-copy">Tap three tips in order: set up a space, protect your identity, then start talking.</p>
+    <div class="tips" aria-label="Chat tips">
+      <button class="tip" type="button" data-tip="room" aria-pressed="false">
+        <span class="tip-title">Choose a room</span>
+        <span class="tip-detail">Pick a room ID to create a place for your conversation.</span>
+      </button>
+      <button class="tip" type="button" data-tip="vanish" aria-pressed="false">
+        <span class="tip-title">Messages fade away</span>
+        <span class="tip-detail">Messages older than five days are removed automatically.</span>
+      </button>
+      <button class="tip" type="button" data-tip="privacy" aria-pressed="false">
+        <span class="tip-title">Keep it private</span>
+        <span class="tip-detail">Use a nickname and avoid sharing personal details.</span>
+      </button>
+      <button class="tip" type="button" data-tip="conversation" aria-pressed="false">
+        <span class="tip-title">Start a conversation</span>
+        <span class="tip-detail">Once you are in a room, say hello and send a message.</span>
+      </button>
+    </div>
+    <p id="challenge-progress" class="progress" aria-live="polite">Step 1 of 3</p>
+  </section>
 
-  <!-- Setup Section -->
-  <div id="setup">
-    <input type="text" id="username" placeholder="Your Name" />
-    <input type="text" id="room-id" placeholder="Secret Room ID (e.g. chat123)" />
-    <button onclick="joinRoom()">Join Chat</button>
-  </div>
+  <section id="setup" class="panel" aria-labelledby="setup-title" hidden>
+    <h2 id="setup-title">Join your room</h2>
+    <p class="challenge-copy">Choose a name and enter the room ID you want to join.</p>
+    <div class="form-row">
+      <input type="text" id="username" placeholder="Your name" aria-label="Your name" autocomplete="nickname">
+      <input type="text" id="room-id" placeholder="Room ID (e.g. chat123)" aria-label="Room ID">
+    </div>
+    <div class="form-row">
+      <button class="primary" type="button" onclick="joinRoom()">Join chat</button>
+    </div>
+  </section>
 
-  <!-- Chat Section -->
-  <div id="chat-area" style="display:none;">
-    <p>Room: <strong id="current-room"></strong></p>
-    <p class="notice">⏳ Messages automatically disappear after 5 days.</p>
+  <section id="chat-area" class="panel" aria-label="Chat room" hidden>
+    <p class="room-line">Room: <strong id="current-room"></strong></p>
+    <p class="notice">Messages automatically disappear after 5 days.</p>
     <div id="chat-box"></div>
-    <input type="text" id="message-input" placeholder="Type a message..." />
-    <button onclick="sendMessage()">Send</button>
-  </div>
+    <div class="form-row">
+      <input type="text" id="message-input" placeholder="Type a message..." aria-label="Message">
+      <button class="primary" type="button" onclick="sendMessage()">Send</button>
+    </div>
+  </section>
+</main>
 
   <!-- Firebase SDKs -->
   <script type="module">
@@ -57,6 +178,36 @@
 
     let currentUser = "";
     let roomRef = null;
+    const challengeSequence = ["room", "privacy", "conversation"];
+    let challengeStep = 0;
+
+    const challenge = document.getElementById("challenge");
+    const challengeProgress = document.getElementById("challenge-progress");
+    const tipButtons = [...document.querySelectorAll(".tip")];
+
+    tipButtons.forEach((button) => {
+      button.addEventListener("click", () => {
+        if (button.dataset.tip !== challengeSequence[challengeStep]) {
+          challengeStep = 0;
+          tipButtons.forEach((tip) => tip.setAttribute("aria-pressed", "false"));
+          challengeProgress.textContent = "Not quite — start again with the room tip. Step 1 of 3";
+          return;
+        }
+
+        button.setAttribute("aria-pressed", "true");
+        challengeStep += 1;
+
+        if (challengeStep === challengeSequence.length) {
+          challenge.hidden = true;
+          document.getElementById("setup").hidden = false;
+          challengeProgress.textContent = "Challenge complete. You can now join a room.";
+          document.getElementById("username").focus();
+          return;
+        }
+
+        challengeProgress.textContent = `Nice! Step ${challengeStep + 1} of 3`;
+      });
+    });
 
     window.joinRoom = function() {
       currentUser = document.getElementById("username").value.trim();
@@ -67,8 +218,8 @@
         return;
       }
 
-      document.getElementById("setup").style.display = "none";
-      document.getElementById("chat-area").style.display = "block";
+      document.getElementById("setup").hidden = true;
+      document.getElementById("chat-area").hidden = false;
       document.getElementById("current-room").innerText = roomId;
 
       roomRef = ref(db, "rooms/" + roomId);
