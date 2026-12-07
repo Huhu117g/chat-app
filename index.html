@@ -223,11 +223,35 @@
         </section>
 
         <section id="chat-area" class="panel" aria-label="Chat room" hidden>
-          <p class="room-line">Room: <strong id="current-room"></strong></p>
+          <div class="chat-room-heading">
+            <p class="room-line">Room: <strong id="current-room"></strong></p>
+            <div class="call-actions" aria-label="Call controls">
+              <button class="call-button" type="button" onclick="startVoiceCall()" aria-label="Start voice call">Voice call</button>
+              <button class="call-button" type="button" onclick="startVideoCall()" aria-label="Start video call">Video call</button>
+            </div>
+          </div>
           <p class="notice">Messages automatically disappear after 90 days.</p>
+          <div id="call-panel" class="call-panel" hidden>
+            <div class="call-videos">
+              <video id="local-video" autoplay muted playsinline></video>
+              <video id="remote-video" autoplay playsinline></video>
+            </div>
+            <div class="call-status-row">
+              <span id="call-status">Preparing call...</span>
+              <div class="call-status-actions">
+                <button id="accept-call" class="primary" type="button" onclick="acceptCall()" hidden>Accept</button>
+                <button id="decline-call" class="call-button" type="button" onclick="declineCall()" hidden>Decline</button>
+                <button id="hangup-call" class="call-button danger" type="button" onclick="hangUp()">End call</button>
+              </div>
+            </div>
+          </div>
+          <div id="reply-preview" class="reply-preview" hidden>
+            <div><span>Replying to</span><strong id="reply-preview-name"></strong></div>
+            <button type="button" id="cancel-reply" aria-label="Cancel reply">Cancel</button>
+          </div>
           <div id="chat-box"></div>
           <div class="form-row">
-            <input type="text" id="message-input" placeholder="Type a message..." aria-label="Message">
+            <input type="text" id="message-input" placeholder="Type a message..." aria-label="Message" onkeydown="handleMessageKeydown(event)">
             <button class="primary" type="button" onclick="sendMessage()">Send</button>
           </div>
         </section>
@@ -273,6 +297,15 @@
 
     let currentUser = "";
     let roomRef = null;
+    let callRef = null;
+    let joinedRoomId = "";
+    let callListenerRoom = "";
+    let activeReply = null;
+    let peerId = crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`;
+    let peerConnection = null;
+    let localStream = null;
+    let incomingOffer = null;
+    let messageMap = new Map();
 
     window.joinRoom = function() {
       currentUser = document.getElementById("username").value.trim();
@@ -283,11 +316,16 @@
         return;
       }
 
+      joinedRoomId = roomId;
+      document.getElementById("chat-box").replaceChildren();
+      messageMap.clear();
       document.getElementById("setup").hidden = true;
       document.getElementById("chat-area").hidden = false;
       document.getElementById("current-room").innerText = roomId;
 
       roomRef = ref(db, "rooms/" + roomId);
+      callRef = ref(db, "callRooms/" + encodeURIComponent(roomId) + "/signals");
+      listenForCallSignals();
 
       onChildAdded(roomRef, (snapshot) => {
         const data = snapshot.val();
@@ -307,20 +345,40 @@
         }
 
         // Otherwise, display the valid message
+        messageMap.set(snapshot.key, data);
         const chatBox = document.getElementById("chat-box");
         const msgDiv = document.createElement("div");
         msgDiv.className = "msg";
+        msgDiv.dataset.messageKey = snapshot.key;
+
+        if (data.reply) {
+          const quote = document.createElement("div");
+          quote.className = "reply-quote";
+          quote.textContent = `${data.reply.name}: ${data.reply.text}`;
+          msgDiv.appendChild(quote);
+        }
+
         const senderSpan = document.createElement("span");
         senderSpan.className = "sender";
         senderSpan.textContent = `${data.name || "Unknown"}:`;
         msgDiv.appendChild(senderSpan);
         msgDiv.appendChild(document.createTextNode(` ${data.text || ""}`));
+
+        const replyButton = document.createElement("button");
+        replyButton.type = "button";
+        replyButton.className = "reply-button";
+        replyButton.textContent = "Reply";
+        replyButton.addEventListener("click", () => replyToMessage(snapshot.key));
+        msgDiv.appendChild(replyButton);
         chatBox.appendChild(msgDiv);
         chatBox.scrollTop = chatBox.scrollHeight;
       }, (error) => {
         console.error("Could not listen for messages:", error);
         alert("Could not load chat messages. Please check your connection.");
       });
+
+      const messageInput = document.getElementById("message-input");
+      messageInput.focus();
     };
 
     window.sendMessage = function() {
@@ -330,14 +388,215 @@
         push(roomRef, {
           name: currentUser,
           text: text,
-          timestamp: Date.now() // Saves exact time message was sent
+          timestamp: Date.now(),
+          ...(activeReply ? { reply: activeReply } : {})
         }).catch((error) => {
           console.error("Could not send message:", error);
           alert("Could not send your message. Please try again.");
         });
         input.value = "";
+        clearReply();
       }
     };
+
+    window.handleMessageKeydown = function(event) {
+      if (event.key === "Enter" && !event.shiftKey) {
+        event.preventDefault();
+        window.sendMessage();
+      }
+    };
+
+    window.replyToMessage = function(messageKey) {
+      const message = messageMap.get(messageKey);
+      if (!message) return;
+      activeReply = {
+        key: messageKey,
+        name: message.name || "Unknown",
+        text: message.text || ""
+      };
+      document.getElementById("reply-preview-name").textContent =
+        `${activeReply.name}: ${activeReply.text}`;
+      document.getElementById("reply-preview").hidden = false;
+      document.getElementById("message-input").focus();
+    };
+
+    function clearReply() {
+      activeReply = null;
+      document.getElementById("reply-preview").hidden = true;
+      document.getElementById("reply-preview-name").textContent = "";
+    }
+    document.getElementById("cancel-reply").addEventListener("click", clearReply);
+
+    function iceServers() {
+      return {
+        iceServers: [
+          { urls: "stun:stun.l.google.com:19302" },
+          { urls: "stun:stun1.l.google.com:19302" }
+        ]
+      };
+    }
+
+    async function getLocalMedia(videoEnabled) {
+      if (localStream) return localStream;
+      localStream = await navigator.mediaDevices.getUserMedia({
+        audio: true,
+        video: videoEnabled
+      });
+      document.getElementById("local-video").srcObject = localStream;
+      document.getElementById("local-video").hidden = !videoEnabled;
+      return localStream;
+    }
+
+    function createPeerConnection(callType) {
+      peerConnection = new RTCPeerConnection(iceServers());
+      peerConnection.onicecandidate = (event) => {
+        if (event.candidate && callRef) {
+          push(callRef, {
+            type: "candidate",
+            from: peerId,
+            candidate: event.candidate.toJSON(),
+            timestamp: Date.now()
+          }).catch(console.error);
+        }
+      };
+      peerConnection.ontrack = (event) => {
+        document.getElementById("remote-video").srcObject = event.streams[0];
+      };
+      peerConnection.onconnectionstatechange = () => {
+        const state = peerConnection.connectionState;
+        if (state === "connected") {
+          document.getElementById("call-status").textContent =
+            `${callType === "video" ? "Video" : "Voice"} call connected`;
+        } else if (state === "failed" || state === "disconnected") {
+          document.getElementById("call-status").textContent = "Call disconnected";
+        }
+      };
+      localStream.getTracks().forEach((track) => peerConnection.addTrack(track, localStream));
+    }
+
+    async function startCall(callType) {
+      if (!joinedRoomId) return;
+      try {
+        incomingOffer = null;
+        await getLocalMedia(callType === "video");
+        createPeerConnection(callType);
+        document.getElementById("call-panel").hidden = false;
+        document.getElementById("accept-call").hidden = true;
+        document.getElementById("decline-call").hidden = true;
+        document.getElementById("call-status").textContent =
+          `Calling ${callType === "video" ? "video" : "voice"}...`;
+
+        const offer = await peerConnection.createOffer();
+        await peerConnection.setLocalDescription(offer);
+        await push(callRef, {
+          type: "offer",
+          from: peerId,
+          name: currentUser,
+          callType,
+          sdp: peerConnection.localDescription,
+          timestamp: Date.now()
+        });
+      } catch (error) {
+        console.error("Could not start call:", error);
+        hangUp();
+        alert("Could not start the call. Allow microphone/camera access and use HTTPS.");
+      }
+    }
+
+    window.startVoiceCall = function() {
+      startCall("voice");
+    };
+
+    window.startVideoCall = function() {
+      startCall("video");
+    };
+
+    function listenForCallSignals() {
+      if (callListenerRoom === joinedRoomId) return;
+      callListenerRoom = joinedRoomId;
+      onChildAdded(callRef, async (snapshot) => {
+        const signal = snapshot.val();
+        if (!signal || signal.from === peerId) return;
+        if (signal.timestamp && Date.now() - signal.timestamp > 30000) return;
+
+        try {
+          if (signal.type === "offer") {
+            incomingOffer = signal;
+            document.getElementById("call-panel").hidden = false;
+            document.getElementById("accept-call").hidden = false;
+            document.getElementById("decline-call").hidden = false;
+            document.getElementById("call-status").textContent =
+              `${signal.name || "Someone"} is calling (${signal.callType || "voice"})`;
+          } else if (signal.type === "answer" && peerConnection) {
+            await peerConnection.setRemoteDescription(new RTCSessionDescription(signal.sdp));
+            document.getElementById("accept-call").hidden = true;
+            document.getElementById("decline-call").hidden = true;
+          } else if (signal.type === "candidate" && peerConnection && signal.candidate) {
+            await peerConnection.addIceCandidate(new RTCIceCandidate(signal.candidate));
+          } else if (signal.type === "hangup") {
+            closeCall(false);
+          }
+        } catch (error) {
+          console.error("Could not process call signal:", error);
+        }
+      });
+    }
+
+    window.acceptCall = async function() {
+      if (!incomingOffer) return;
+      try {
+        await getLocalMedia(incomingOffer.callType === "video");
+        createPeerConnection(incomingOffer.callType);
+        await peerConnection.setRemoteDescription(
+          new RTCSessionDescription(incomingOffer.sdp)
+        );
+        const answer = await peerConnection.createAnswer();
+        await peerConnection.setLocalDescription(answer);
+        await push(callRef, {
+          type: "answer",
+          from: peerId,
+          sdp: peerConnection.localDescription,
+          timestamp: Date.now()
+        });
+        document.getElementById("accept-call").hidden = true;
+        document.getElementById("decline-call").hidden = true;
+        document.getElementById("call-status").textContent =
+          `${incomingOffer.callType === "video" ? "Video" : "Voice"} call connecting...`;
+      } catch (error) {
+        console.error("Could not accept call:", error);
+        declineCall();
+      }
+    };
+
+    window.declineCall = function() {
+      incomingOffer = null;
+      if (callRef) push(callRef, { type: "hangup", from: peerId, timestamp: Date.now() }).catch(console.error);
+      closeCall(false);
+    };
+
+    window.hangUp = function() {
+      if (callRef) push(callRef, { type: "hangup", from: peerId, timestamp: Date.now() }).catch(console.error);
+      closeCall(true);
+    };
+
+    function closeCall(resetStatus) {
+      if (peerConnection) {
+        peerConnection.close();
+        peerConnection = null;
+      }
+      if (localStream) {
+        localStream.getTracks().forEach((track) => track.stop());
+        localStream = null;
+      }
+      document.getElementById("local-video").srcObject = null;
+      document.getElementById("remote-video").srcObject = null;
+      document.getElementById("local-video").hidden = false;
+      document.getElementById("call-panel").hidden = true;
+      document.getElementById("accept-call").hidden = true;
+      document.getElementById("decline-call").hidden = true;
+      incomingOffer = null;
+      if (resetStatus) document.getElementById("call-status").textContent = "";
+    }
   </script>
 </body>
 </html>
