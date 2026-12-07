@@ -141,13 +141,20 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--blue); outl
 .chat-room-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .chat-room-heading .room-line { margin: 0; }
 .call-actions, .call-status-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-.call-button { padding: 9px 12px; border: 1px solid #3b4664; border-radius: 9px; background: #171d2d; color: #eef1ff; font: inherit; cursor: pointer; }
+.call-button { min-height: 38px; padding: 9px 12px; border: 1px solid #3b4664; border-radius: 999px; background: #171d2d; color: #eef1ff; font: inherit; font-weight: 700; cursor: pointer; transition: border-color 150ms ease, background 150ms ease, transform 150ms ease; }
 .call-button:hover { border-color: #7185e8; }
-.call-button.danger { border-color: #70404f; color: #ffc6d1; }
-.call-panel { margin: 12px 0; padding: 12px; border: 1px solid #313a52; border-radius: 14px; background: #0d121e; }
+.call-button:focus-visible, #accept-call:focus-visible { outline: 3px solid #aebafa; outline-offset: 2px; }
+.call-button:active { transform: scale(0.97); }
+.call-button.danger { border-color: #70404f; background: #2b1720; color: #ffc6d1; }
+.call-panel { margin: 12px 0; padding: 14px; border: 1px solid #313a52; border-radius: 16px; background: linear-gradient(145deg, #111827, #0d121e); box-shadow: 0 14px 34px rgba(0, 0, 0, 0.24); }
 .call-videos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-.call-videos video { width: 100%; aspect-ratio: 4 / 3; border-radius: 10px; object-fit: cover; background: #080b12; }
-.call-status-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 10px; color: #aab3c9; }
+.call-videos video { width: 100%; aspect-ratio: 16 / 10; border: 1px solid #34405e; border-radius: 12px; object-fit: cover; background: radial-gradient(circle at 50% 35%, #252f49, #080b12 68%); }
+.call-panel[data-call-type="voice"] .call-videos { display: none; }
+.call-panel[data-call-type="voice"] .call-status-row::before { content: "🎙"; display: grid; width: 52px; height: 52px; flex: 0 0 52px; place-items: center; border: 1px solid #5364a7; border-radius: 50%; background: #1b2440; font-size: 1.35rem; box-shadow: 0 0 24px rgba(113, 133, 232, 0.18); }
+.call-panel[data-call-type="voice"] .call-status-row { flex-wrap: wrap; }
+.call-panel[data-call-type="video"] .call-status-row::before { content: "📹"; margin-right: 6px; }
+.call-status-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 52px; margin-top: 10px; color: #aab3c9; }
+.call-status-row > span { flex: 1; font-weight: 700; }
 .reply-preview { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 10px; padding: 9px 12px; border-left: 3px solid #7185e8; border-radius: 8px; background: #171d2d; }
 .reply-preview div { display: flex; min-width: 0; flex-direction: column; }
 .reply-preview span { color: #8e99b5; font-size: 0.75rem; }

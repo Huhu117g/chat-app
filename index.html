@@ -481,6 +481,7 @@
         await getLocalMedia(callType === "video");
         createPeerConnection(callType);
         document.getElementById("call-panel").hidden = false;
+        document.getElementById("call-panel").dataset.callType = callType;
         document.getElementById("accept-call").hidden = true;
         document.getElementById("decline-call").hidden = true;
         document.getElementById("call-status").textContent =
@@ -523,6 +524,7 @@
           if (signal.type === "offer") {
             incomingOffer = signal;
             document.getElementById("call-panel").hidden = false;
+            document.getElementById("call-panel").dataset.callType = signal.callType || "voice";
             document.getElementById("accept-call").hidden = false;
             document.getElementById("decline-call").hidden = false;
             document.getElementById("call-status").textContent =
@@ -547,6 +549,7 @@
       try {
         await getLocalMedia(incomingOffer.callType === "video");
         createPeerConnection(incomingOffer.callType);
+        document.getElementById("call-panel").dataset.callType = incomingOffer.callType || "voice";
         await peerConnection.setRemoteDescription(
           new RTCSessionDescription(incomingOffer.sdp)
         );
@@ -592,6 +595,7 @@
       document.getElementById("remote-video").srcObject = null;
       document.getElementById("local-video").hidden = false;
       document.getElementById("call-panel").hidden = true;
+      document.getElementById("call-panel").removeAttribute("data-call-type");
       document.getElementById("accept-call").hidden = true;
       document.getElementById("decline-call").hidden = true;
       incomingOffer = null;
