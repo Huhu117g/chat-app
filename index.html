@@ -207,15 +207,15 @@
       <div class="page-heading"><div><div class="eyebrow">Your space</div><h1 id="profile-heading">Profile</h1><p>Your study activity is saved on this device.</p></div></div>
       <section class="profile-chat-link">
         <div><h3>Live Lessons</h3><p>Open the Lesson rooms by ID and Username.</p></div>
-        <button class="button primary" id="open-chat" type="button" aria-controls="private-chat" aria-expanded="false">Start Lesson</button>
+        <button class="button primary" id="open-chat" type="button" aria-controls="private-chat" aria-expanded="false">Join Room</button>
       </section>
       <section id="private-chat" hidden aria-label="Private chat">
-        <section id="setup" class="panel" aria-labelledby="setup-title" hidden>
+        <section id="setup" class="panel" aria-labelledby="setup-title">
           <h2 id="setup-title">Join your room</h2>
           <p class="challenge-copy">Choose a name and enter the room ID you want to join.</p>
           <div class="form-row">
-            <input type="text" id="username" placeholder="Your name" aria-label="Your name" autocomplete="nickname">
             <input type="text" id="room-id" placeholder="Room ID (e.g. LessonName)" aria-label="Room ID">
+            <input type="text" id="username" placeholder="Your name" aria-label="Your name" autocomplete="nickname">
           </div>
           <div class="form-row">
             <button class="primary" type="button" onclick="joinRoom()">Join chat</button>
@@ -273,17 +273,6 @@
 
     let currentUser = "";
     let roomRef = null;
-document.getElementById("open-chat").addEventListener("click", () => {
-  const chat = document.getElementById("private-chat");
-  const button = document.getElementById("open-chat");
-
-  chat.hidden = !chat.hidden;
-
-  button.setAttribute("aria-expanded", String(!chat.hidden));
-  button.textContent = chat.hidden
-    ? "Open private chat"
-    : "Close private chat";
-});
 
     window.joinRoom = function() {
       currentUser = document.getElementById("username").value.trim();

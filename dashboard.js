@@ -345,7 +345,11 @@ document.getElementById("open-chat").addEventListener("click", () => {
   const privateChat = document.getElementById("private-chat");
   privateChat.hidden = !privateChat.hidden;
   document.getElementById("open-chat").setAttribute("aria-expanded", String(!privateChat.hidden));
-  if (!privateChat.hidden) privateChat.scrollIntoView({ behavior: "smooth", block: "start" });
+  if (!privateChat.hidden) {
+    document.getElementById("setup").hidden = false;
+    document.getElementById("chat-area").hidden = true;
+    privateChat.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
 });
 
 renderDailyChallenge();
