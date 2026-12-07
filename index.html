@@ -601,6 +601,40 @@
       navigator.vibrate?.(0);
     }
 
+    function formatCallError(error, callType) {
+      if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
+        return "Calls require HTTPS (or localhost) and a browser that supports microphone and camera access.";
+      }
+      if (error.name === "NotAllowedError" || error.name === "PermissionDeniedError") {
+        return `The browser denied ${callType === "video" ? "microphone or camera" : "microphone"} access. Allow it in the site permissions, then try Accept again.`;
+      }
+      if (error.name === "NotFoundError" || error.name === "DevicesNotFoundError") {
+        return `No ${callType === "video" ? "microphone or camera" : "microphone"} was found. Connect a device and try again.`;
+      }
+      if (error.name === "NotReadableError" || error.name === "TrackStartError") {
+        return "The microphone or camera is busy or unavailable. Close other apps using it and try again.";
+      }
+      if (error.name === "OverconstrainedError") {
+        return "The selected microphone or camera does not meet this browser's requirements.";
+      }
+      const code = error.code ? ` (${error.code})` : "";
+      const detail = error.message || error.name || "Unknown error";
+      return `Call setup failed${code}: ${detail}`;
+    }
+
+    function cleanupCallMedia() {
+      if (peerConnection) {
+        peerConnection.close();
+        peerConnection = null;
+      }
+      if (localStream) {
+        localStream.getTracks().forEach((track) => track.stop());
+        localStream = null;
+      }
+      document.getElementById("local-video").srcObject = null;
+      document.getElementById("remote-video").srcObject = null;
+    }
+
     callSetupContinue.addEventListener("click", async () => {
       prepareCallAudio();
       const permission = ["notifications", "microphone", "camera"][callSetupStep];
@@ -684,8 +718,11 @@
         if (connection.connectionState === "connected") {
           document.getElementById("call-status").textContent =
             `${callType === "video" ? "Video" : "Voice"} call connected`;
-        } else if (connection.connectionState === "failed" || connection.connectionState === "disconnected") {
-          document.getElementById("call-status").textContent = "Call disconnected";
+        } else if (connection.connectionState === "failed") {
+          document.getElementById("call-status").textContent =
+            "Could not connect. This network may require a TURN relay server.";
+        } else if (connection.connectionState === "disconnected") {
+          document.getElementById("call-status").textContent = "Call disconnected. Trying to reconnect…";
         }
       };
       localStream.getTracks().forEach((track) => connection.addTrack(track, localStream));
@@ -736,7 +773,7 @@
       } catch (error) {
         console.error("Could not start call:", error);
         hangUp();
-        alert("Could not start the call. Allow microphone/camera access and use HTTPS.");
+        alert(formatCallError(error, callType));
       }
     }
 
@@ -844,8 +881,16 @@
           `${offer.callType === "video" ? "Video" : "Voice"} call connecting...`;
       } catch (error) {
         console.error("Could not accept call:", error);
-        declineCall();
-        alert("Could not accept the call. Allow microphone/camera access and use HTTPS.");
+        cleanupCallMedia();
+        document.getElementById("accept-call").hidden = false;
+        document.getElementById("decline-call").hidden = false;
+        document.getElementById("hangup-call").hidden = true;
+        document.getElementById("call-status").textContent = formatCallError(error, offer.callType);
+        if (error.name === "NotAllowedError" || error.name === "PermissionDeniedError") {
+          if (offer.callType === "video") cameraReady = false;
+          else microphoneReady = false;
+          updateCallReadiness();
+        }
       }
     };
 
@@ -864,16 +909,7 @@
 
     function closeCall(resetStatus) {
       stopRinging();
-      if (peerConnection) {
-        peerConnection.close();
-        peerConnection = null;
-      }
-      if (localStream) {
-        localStream.getTracks().forEach((track) => track.stop());
-        localStream = null;
-      }
-      document.getElementById("local-video").srcObject = null;
-      document.getElementById("remote-video").srcObject = null;
+      cleanupCallMedia();
       document.getElementById("local-video").hidden = false;
       document.getElementById("call-panel").hidden = true;
       document.getElementById("call-panel").removeAttribute("data-call-type");
