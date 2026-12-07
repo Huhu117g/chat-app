@@ -144,6 +144,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--blue); outl
 .call-actions, .call-status-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .call-button { min-height: 38px; padding: 9px 12px; border: 1px solid #3b4664; border-radius: 999px; background: #171d2d; color: #eef1ff; font: inherit; font-weight: 700; cursor: pointer; transition: border-color 150ms ease, background 150ms ease, transform 150ms ease; }
 .call-button:hover { border-color: #7185e8; }
+.call-button:disabled { cursor: not-allowed; opacity: 0.5; }
 .call-button:focus-visible, #accept-call:focus-visible { outline: 3px solid #aebafa; outline-offset: 2px; }
 .call-button:active { transform: scale(0.97); }
 .call-button.danger { border-color: #70404f; background: #2b1720; color: #ffc6d1; }
@@ -175,6 +176,10 @@ dialog::backdrop { background: rgba(3, 5, 10, 0.76); backdrop-filter: blur(5px);
 .dialog-content ol { padding-left: 21px; color: #c2c9dc; line-height: 1.7; }
 .example-box { padding: 14px; border-left: 3px solid #8b9cff; border-radius: 0 10px 10px 0; background: #191f31; color: #c7cee2; line-height: 1.55; }
 .dialog-actions { display: flex; flex-wrap: wrap; gap: 9px; margin-top: 20px; }
+.call-setup-dialog { width: min(92vw, 480px); }
+.call-setup-description { color: #aab3c9; line-height: 1.6; }
+.call-setup-status { min-height: 1.5em; color: #c1caff; font-size: 0.88rem; line-height: 1.5; }
+.call-setup-actions { display: flex; flex-wrap: wrap; gap: 9px; margin-top: 20px; }
 
 @media (max-width: 880px) {
   .category-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }

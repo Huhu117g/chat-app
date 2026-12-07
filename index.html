@@ -223,8 +223,6 @@
           </div>
           <div class="form-row">
             <button class="primary" type="button" onclick="joinRoom()">Join chat</button>
-            <button id="enable-notifications" class="call-button" type="button">Enable notifications</button>
-            <span id="notification-status" role="status" aria-live="polite"></span>
           </div>
         </section>
 
@@ -232,10 +230,12 @@
           <div class="chat-room-heading">
             <p class="room-line">Room: <strong id="current-room"></strong></p>
             <div class="call-actions" aria-label="Call controls">
-              <button class="call-button" type="button" onclick="startVoiceCall()" aria-label="Start voice call">Voice call</button>
-              <button class="call-button" type="button" onclick="startVideoCall()" aria-label="Start video call">Video call</button>
+              <button id="start-voice-call" class="call-button" type="button" onclick="startVoiceCall()" aria-label="Start voice call" disabled>Voice call</button>
+              <button id="start-video-call" class="call-button" type="button" onclick="startVideoCall()" aria-label="Start video call" disabled>Video call</button>
+              <button id="open-call-setup" class="call-button" type="button">Call permissions</button>
             </div>
           </div>
+          <p id="call-permission-status" class="notice" role="status" aria-live="polite">Complete call setup to enable voice and video calling.</p>
           <p class="notice">Messages automatically disappear after 90 days.</p>
           <div id="call-panel" class="call-panel" hidden>
             <div class="call-videos">
@@ -279,6 +279,21 @@
   <div id="tip-dialog-content" class="dialog-content"></div>
 </dialog>
 
+<dialog id="call-setup-dialog" class="call-setup-dialog" aria-labelledby="call-setup-title">
+  <div class="dialog-content">
+    <div class="eyebrow">One-time setup</div>
+    <h2 id="call-setup-title">Set up calls</h2>
+    <p id="call-setup-description" class="call-setup-description"></p>
+    <p id="call-setup-status" class="call-setup-status" role="status" aria-live="polite"></p>
+    <div class="call-setup-actions">
+      <button id="call-setup-continue" class="button primary" type="button"></button>
+      <button id="call-setup-skip" class="button" type="button">Skip this step</button>
+      <button id="call-setup-later" class="button" type="button">Not now</button>
+      <button id="call-setup-done" class="button" type="button" hidden>Done</button>
+    </div>
+  </div>
+</dialog>
+
   <script type="module" src="dashboard.js"></script>
   <!-- Firebase SDKs -->
   <script type="module">
@@ -314,6 +329,11 @@
     let activeCallId = "";
     let pendingCandidates = [];
     let messageMap = new Map();
+    let microphoneReady = false;
+    let cameraReady = false;
+    let ringtoneTimer = null;
+    let callAudioContext = null;
+    let callSetupStep = 0;
 
     window.joinRoom = function() {
       currentUser = document.getElementById("username").value.trim();
@@ -334,6 +354,7 @@
       roomRef = ref(db, "rooms/" + roomId);
       callRef = ref(db, "callRooms/" + encodeURIComponent(roomId) + "/signals");
       listenForCallSignals();
+      openCallSetup();
 
       onChildAdded(roomRef, (snapshot) => {
         const data = snapshot.val();
@@ -435,23 +456,189 @@
     }
     document.getElementById("cancel-reply").addEventListener("click", clearReply);
 
-    const notificationButton = document.getElementById("enable-notifications");
-    const notificationStatus = document.getElementById("notification-status");
-    if ("Notification" in window) {
-      notificationButton.addEventListener("click", async () => {
-        try {
-          const permission = await Notification.requestPermission();
-          notificationStatus.textContent = permission === "granted"
-            ? "Browser notifications enabled."
-            : "Notifications are not enabled. You can still receive in-page call invitations.";
-        } catch (error) {
-          console.error("Could not enable notifications:", error);
-          notificationStatus.textContent = "Could not enable browser notifications.";
-        }
-      });
-    } else {
-      notificationButton.hidden = true;
+    const callSetupDialog = document.getElementById("call-setup-dialog");
+    const callSetupDescription = document.getElementById("call-setup-description");
+    const callSetupStatus = document.getElementById("call-setup-status");
+    const callSetupContinue = document.getElementById("call-setup-continue");
+    const callSetupSkip = document.getElementById("call-setup-skip");
+    const callSetupDone = document.getElementById("call-setup-done");
+
+    async function readPermission(name) {
+      if (!navigator.permissions?.query) return false;
+      try {
+        return (await navigator.permissions.query({ name })).state === "granted";
+      } catch {
+        return false;
+      }
     }
+
+    async function refreshCallReadiness() {
+      microphoneReady = await readPermission("microphone");
+      cameraReady = await readPermission("camera");
+      updateCallReadiness();
+    }
+
+    function updateCallReadiness() {
+      document.getElementById("start-voice-call").disabled = !microphoneReady;
+      document.getElementById("start-video-call").disabled = !microphoneReady || !cameraReady;
+      const status = document.getElementById("call-permission-status");
+      if (!microphoneReady) {
+        status.textContent = "Allow microphone access in call setup to enable voice and video calls.";
+      } else if (!cameraReady) {
+        status.textContent = "Voice calling is ready. Allow camera access in call setup to enable video calls.";
+      } else {
+        status.textContent = "Voice and video calling are ready.";
+      }
+    }
+
+    function renderCallSetup() {
+      const steps = [
+        {
+          title: "Enable notifications",
+          description: "Get a browser alert when someone invites you to a study call while this page is in the background.",
+          permission: "notifications"
+        },
+        {
+          title: "Allow microphone",
+          description: "Microphone access is required for voice calls and for audio during video calls.",
+          permission: "microphone"
+        },
+        {
+          title: "Allow camera",
+          description: "Camera access is required for video calls. You can skip this and still use voice calls.",
+          permission: "camera"
+        }
+      ];
+      const step = steps[callSetupStep];
+      const finished = callSetupStep >= steps.length;
+      document.getElementById("call-setup-title").textContent = finished ? "Calls are set up" : step.title;
+      callSetupDescription.textContent = finished
+        ? microphoneReady
+          ? cameraReady
+            ? "Your microphone and camera are ready. You can now make and receive voice and video calls."
+            : "Your microphone is ready. Voice calls work now; allow camera access later to enable video calls."
+          : "Microphone access is required before you can make or accept calls. You can reopen call permissions any time."
+        : step.description;
+      callSetupStatus.textContent = "";
+      callSetupContinue.hidden = finished;
+      callSetupSkip.hidden = finished || (step.permission === "microphone" && !microphoneReady);
+      callSetupDone.hidden = !finished;
+
+      if (finished) return;
+      if (step.permission === "notifications") {
+        const supported = "Notification" in window;
+        const permission = supported ? Notification.permission : "unsupported";
+        callSetupContinue.textContent = permission === "default"
+          ? "Enable notifications"
+          : permission === "granted" ? "Continue" : "Continue without notifications";
+        if (permission === "denied") {
+          callSetupStatus.textContent = "Notifications are blocked by your browser. You can enable them in site settings; calls can still ring while this page is open.";
+        } else if (!supported) {
+          callSetupStatus.textContent = "This browser does not support notifications. Calls can still ring while this page is open.";
+        }
+      } else if (step.permission === "microphone") {
+        callSetupContinue.textContent = "Allow microphone";
+        if (microphoneReady) callSetupStatus.textContent = "Microphone permission is already enabled.";
+      } else {
+        callSetupContinue.textContent = "Allow camera";
+        if (cameraReady) callSetupStatus.textContent = "Camera permission is already enabled.";
+      }
+    }
+
+    async function openCallSetup() {
+      callSetupStep = 0;
+      callSetupContinue.disabled = true;
+      callSetupSkip.disabled = true;
+      renderCallSetup();
+      if (!callSetupDialog.open) callSetupDialog.showModal();
+      await refreshCallReadiness();
+      renderCallSetup();
+      callSetupContinue.disabled = false;
+      callSetupSkip.disabled = false;
+    }
+
+    async function prepareCallAudio() {
+      const AudioContext = window.AudioContext || window.webkitAudioContext;
+      if (!AudioContext) return;
+      try {
+        if (!callAudioContext) callAudioContext = new AudioContext();
+        if (callAudioContext.state === "suspended") await callAudioContext.resume();
+      } catch (error) {
+        console.error("Could not prepare call audio:", error);
+      }
+    }
+
+    function playRingtoneBurst() {
+      navigator.vibrate?.([350, 180, 350]);
+      if (!callAudioContext || callAudioContext.state !== "running") return;
+      const now = callAudioContext.currentTime;
+      const oscillator = callAudioContext.createOscillator();
+      const gain = callAudioContext.createGain();
+      oscillator.type = "sine";
+      oscillator.frequency.value = 440;
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.linearRampToValueAtTime(0.12, now + 0.04);
+      gain.gain.setValueAtTime(0.12, now + 0.55);
+      gain.gain.linearRampToValueAtTime(0.0001, now + 0.7);
+      oscillator.connect(gain);
+      gain.connect(callAudioContext.destination);
+      oscillator.start(now);
+      oscillator.stop(now + 0.72);
+    }
+
+    function startRinging() {
+      stopRinging();
+      prepareCallAudio();
+      playRingtoneBurst();
+      ringtoneTimer = window.setInterval(playRingtoneBurst, 1700);
+    }
+
+    function stopRinging() {
+      if (ringtoneTimer !== null) {
+        window.clearInterval(ringtoneTimer);
+        ringtoneTimer = null;
+      }
+      navigator.vibrate?.(0);
+    }
+
+    callSetupContinue.addEventListener("click", async () => {
+      prepareCallAudio();
+      const permission = ["notifications", "microphone", "camera"][callSetupStep];
+      try {
+        if (permission === "notifications" && "Notification" in window && Notification.permission === "default") {
+          const result = await Notification.requestPermission();
+          if (result === "denied") {
+            callSetupStatus.textContent = "Notifications were denied. You can still receive call alerts while the page is open.";
+            renderCallSetup();
+            return;
+          }
+        } else if (permission === "microphone" && !microphoneReady) {
+          const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+          stream.getTracks().forEach((track) => track.stop());
+          microphoneReady = true;
+        } else if (permission === "camera" && !cameraReady) {
+          const stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: true });
+          stream.getTracks().forEach((track) => track.stop());
+          cameraReady = true;
+        }
+        updateCallReadiness();
+        callSetupStep += 1;
+        renderCallSetup();
+      } catch (error) {
+        console.error(`Could not enable ${permission}:`, error);
+        callSetupStatus.textContent = error.name === "NotAllowedError"
+          ? `Permission was denied. Allow ${permission} access in your browser settings, then try again.`
+          : `Could not access ${permission}. Check your device and browser settings, then try again.`;
+      }
+    });
+
+    callSetupSkip.addEventListener("click", () => {
+      callSetupStep += 1;
+      renderCallSetup();
+    });
+    document.getElementById("call-setup-later").addEventListener("click", () => callSetupDialog.close());
+    callSetupDone.addEventListener("click", () => callSetupDialog.close());
+    document.getElementById("open-call-setup").addEventListener("click", openCallSetup);
 
     function iceServers() {
       return {
@@ -514,6 +701,10 @@
 
     async function startCall(callType) {
       if (!joinedRoomId || !callRef) return;
+      if (!microphoneReady || (callType === "video" && !cameraReady)) {
+        openCallSetup();
+        return;
+      }
       if (peerConnection || incomingOffer) {
         alert("Finish or reject the current call before starting another.");
         return;
@@ -577,15 +768,20 @@
             document.getElementById("hangup-call").hidden = true;
             document.getElementById("call-status").textContent =
               `Study time! ${signal.name || "Someone"} is inviting you to a ${signal.callType || "voice"} call.`;
+            startRinging();
             if (document.hidden && "Notification" in window && Notification.permission === "granted") {
-              const notification = new Notification("Study time", {
-                body: `${signal.name || "Someone"} is inviting you to a ${signal.callType || "voice"} call.`,
-                tag: `study-call-${signal.callId}`
-              });
-              notification.onclick = () => {
-                window.focus();
-                notification.close();
-              };
+              try {
+                const notification = new Notification("Study time", {
+                  body: `${signal.name || "Someone"} is inviting you to a ${signal.callType || "voice"} call.`,
+                  tag: `study-call-${signal.callId}`
+                });
+                notification.onclick = () => {
+                  window.focus();
+                  notification.close();
+                };
+              } catch (error) {
+                console.error("Could not show call notification:", error);
+              }
             }
           } else if (signal.callId !== activeCallId) {
             if (!activeCallId && signal.type === "candidate" && signal.callId && signal.candidate) {
@@ -618,6 +814,11 @@
     window.acceptCall = async function() {
       if (!incomingOffer) return;
       const offer = incomingOffer;
+      if (!microphoneReady || (offer.callType === "video" && !cameraReady)) {
+        openCallSetup();
+        return;
+      }
+      stopRinging();
       try {
         await getLocalMedia(offer.callType === "video");
         createPeerConnection(offer.callType || "voice");
@@ -662,6 +863,7 @@
     };
 
     function closeCall(resetStatus) {
+      stopRinging();
       if (peerConnection) {
         peerConnection.close();
         peerConnection = null;
