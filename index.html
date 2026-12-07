@@ -109,8 +109,8 @@
   </header>
 
   <label class="search-wrap">
-    <span class="visually-hidden">Search study tips</span>
-    <input class="search-input" id="study-search" type="search" placeholder="Search study tips..." autocomplete="off">
+    <span class="visually-hidden">Search study tips or private chat</span>
+    <input class="search-input" id="study-search" type="search" placeholder="Search study tips or type private chat..." autocomplete="off">
   </label>
 
   <main>
@@ -183,6 +183,10 @@
       <section class="section-block" id="search-results-section" aria-labelledby="search-results-title" hidden>
         <div class="section-heading"><div><h2 id="search-results-title"></h2><p>Search titles, explanations, steps, examples, and categories.</p></div></div>
         <div class="tip-grid" id="search-results"></div>
+        <section id="private-chat-search-result" class="profile-chat-link" aria-label="Private chat room" hidden>
+          <div><h3>Private chat room unlocked</h3><p>Open the private room setup to join a study room.</p></div>
+          <button class="button primary" id="unlock-private-chat" type="button">Open private chat</button>
+        </section>
       </section>
     </section>
 
@@ -205,7 +209,7 @@
 
     <section id="profile-screen" class="screen" aria-labelledby="profile-heading" hidden>
       <div class="page-heading"><div><div class="eyebrow">Your space</div><h1 id="profile-heading">Profile</h1><p>Your study activity is saved on this device.</p></div></div>
-      <section class="profile-chat-link">
+      <section class="profile-chat-link" id="private-chat-link" hidden>
         <div><h3>Live Lessons</h3><p>Open the Lesson rooms by ID and Username.</p></div>
         <button class="button primary" id="open-chat" type="button" aria-controls="private-chat" aria-expanded="false">Join Room</button>
       </section>
@@ -219,6 +223,8 @@
           </div>
           <div class="form-row">
             <button class="primary" type="button" onclick="joinRoom()">Join chat</button>
+            <button id="enable-notifications" class="call-button" type="button">Enable notifications</button>
+            <span id="notification-status" role="status" aria-live="polite"></span>
           </div>
         </section>
 
@@ -237,11 +243,11 @@
               <video id="remote-video" autoplay playsinline></video>
             </div>
             <div class="call-status-row">
-              <span id="call-status">Preparing call...</span>
+              <span id="call-status" aria-live="polite">Preparing call...</span>
               <div class="call-status-actions">
                 <button id="accept-call" class="primary" type="button" onclick="acceptCall()" hidden>Accept</button>
-                <button id="decline-call" class="call-button" type="button" onclick="declineCall()" hidden>Decline</button>
-                <button id="hangup-call" class="call-button danger" type="button" onclick="hangUp()">End call</button>
+                <button id="decline-call" class="call-button" type="button" onclick="declineCall()" hidden>Reject</button>
+                <button id="hangup-call" class="call-button danger" type="button" onclick="hangUp()" hidden>End call</button>
               </div>
             </div>
           </div>
@@ -305,6 +311,8 @@
     let peerConnection = null;
     let localStream = null;
     let incomingOffer = null;
+    let activeCallId = "";
+    let pendingCandidates = [];
     let messageMap = new Map();
 
     window.joinRoom = function() {
@@ -427,6 +435,24 @@
     }
     document.getElementById("cancel-reply").addEventListener("click", clearReply);
 
+    const notificationButton = document.getElementById("enable-notifications");
+    const notificationStatus = document.getElementById("notification-status");
+    if ("Notification" in window) {
+      notificationButton.addEventListener("click", async () => {
+        try {
+          const permission = await Notification.requestPermission();
+          notificationStatus.textContent = permission === "granted"
+            ? "Browser notifications enabled."
+            : "Notifications are not enabled. You can still receive in-page call invitations.";
+        } catch (error) {
+          console.error("Could not enable notifications:", error);
+          notificationStatus.textContent = "Could not enable browser notifications.";
+        }
+      });
+    } else {
+      notificationButton.hidden = true;
+    }
+
     function iceServers() {
       return {
         iceServers: [
@@ -448,42 +474,60 @@
     }
 
     function createPeerConnection(callType) {
-      peerConnection = new RTCPeerConnection(iceServers());
-      peerConnection.onicecandidate = (event) => {
+      const callId = activeCallId;
+      const connection = new RTCPeerConnection(iceServers());
+      peerConnection = connection;
+      connection.onicecandidate = (event) => {
         if (event.candidate && callRef) {
           push(callRef, {
             type: "candidate",
             from: peerId,
+            callId,
             candidate: event.candidate.toJSON(),
             timestamp: Date.now()
           }).catch(console.error);
         }
       };
-      peerConnection.ontrack = (event) => {
-        document.getElementById("remote-video").srcObject = event.streams[0];
+      connection.ontrack = (event) => {
+        const remoteVideo = document.getElementById("remote-video");
+        remoteVideo.srcObject = event.streams[0] || new MediaStream([event.track]);
       };
-      peerConnection.onconnectionstatechange = () => {
-        const state = peerConnection.connectionState;
-        if (state === "connected") {
+      connection.onconnectionstatechange = () => {
+        if (peerConnection !== connection) return;
+        if (connection.connectionState === "connected") {
           document.getElementById("call-status").textContent =
             `${callType === "video" ? "Video" : "Voice"} call connected`;
-        } else if (state === "failed" || state === "disconnected") {
+        } else if (connection.connectionState === "failed" || connection.connectionState === "disconnected") {
           document.getElementById("call-status").textContent = "Call disconnected";
         }
       };
-      localStream.getTracks().forEach((track) => peerConnection.addTrack(track, localStream));
+      localStream.getTracks().forEach((track) => connection.addTrack(track, localStream));
+    }
+
+    async function applyPendingCandidates(callId) {
+      const candidates = pendingCandidates.filter((entry) => entry.callId === callId);
+      pendingCandidates = pendingCandidates.filter((entry) => entry.callId !== callId);
+      for (const entry of candidates) {
+        await peerConnection.addIceCandidate(new RTCIceCandidate(entry.candidate));
+      }
     }
 
     async function startCall(callType) {
-      if (!joinedRoomId) return;
+      if (!joinedRoomId || !callRef) return;
+      if (peerConnection || incomingOffer) {
+        alert("Finish or reject the current call before starting another.");
+        return;
+      }
       try {
         incomingOffer = null;
+        activeCallId = crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`;
         await getLocalMedia(callType === "video");
         createPeerConnection(callType);
         document.getElementById("call-panel").hidden = false;
         document.getElementById("call-panel").dataset.callType = callType;
         document.getElementById("accept-call").hidden = true;
         document.getElementById("decline-call").hidden = true;
+        document.getElementById("hangup-call").hidden = false;
         document.getElementById("call-status").textContent =
           `Calling ${callType === "video" ? "video" : "voice"}...`;
 
@@ -492,6 +536,7 @@
         await push(callRef, {
           type: "offer",
           from: peerId,
+          callId: activeCallId,
           name: currentUser,
           callType,
           sdp: peerConnection.localDescription,
@@ -522,19 +567,45 @@
 
         try {
           if (signal.type === "offer") {
+            if (!signal.callId || peerConnection || incomingOffer) return;
             incomingOffer = signal;
+            activeCallId = signal.callId;
             document.getElementById("call-panel").hidden = false;
             document.getElementById("call-panel").dataset.callType = signal.callType || "voice";
             document.getElementById("accept-call").hidden = false;
             document.getElementById("decline-call").hidden = false;
+            document.getElementById("hangup-call").hidden = true;
             document.getElementById("call-status").textContent =
-              `${signal.name || "Someone"} is calling (${signal.callType || "voice"})`;
-          } else if (signal.type === "answer" && peerConnection) {
+              `Study time! ${signal.name || "Someone"} is inviting you to a ${signal.callType || "voice"} call.`;
+            if (document.hidden && "Notification" in window && Notification.permission === "granted") {
+              const notification = new Notification("Study time", {
+                body: `${signal.name || "Someone"} is inviting you to a ${signal.callType || "voice"} call.`,
+                tag: `study-call-${signal.callId}`
+              });
+              notification.onclick = () => {
+                window.focus();
+                notification.close();
+              };
+            }
+          } else if (signal.callId !== activeCallId) {
+            if (!activeCallId && signal.type === "candidate" && signal.callId && signal.candidate) {
+              pendingCandidates.push({ callId: signal.callId, candidate: signal.candidate });
+            }
+            return;
+          } else if (signal.type === "answer" && incomingOffer && !peerConnection) {
+            document.getElementById("call-status").textContent = "Another participant accepted the study invite.";
+            closeCall(false);
+          } else if (signal.type === "answer" && peerConnection && !peerConnection.remoteDescription) {
             await peerConnection.setRemoteDescription(new RTCSessionDescription(signal.sdp));
+            await applyPendingCandidates(signal.callId);
             document.getElementById("accept-call").hidden = true;
             document.getElementById("decline-call").hidden = true;
-          } else if (signal.type === "candidate" && peerConnection && signal.candidate) {
-            await peerConnection.addIceCandidate(new RTCIceCandidate(signal.candidate));
+          } else if (signal.type === "candidate" && signal.candidate) {
+            if (peerConnection?.remoteDescription) {
+              await peerConnection.addIceCandidate(new RTCIceCandidate(signal.candidate));
+            } else {
+              pendingCandidates.push({ callId: signal.callId, candidate: signal.candidate });
+            }
           } else if (signal.type === "hangup") {
             closeCall(false);
           }
@@ -546,39 +617,47 @@
 
     window.acceptCall = async function() {
       if (!incomingOffer) return;
+      const offer = incomingOffer;
       try {
-        await getLocalMedia(incomingOffer.callType === "video");
-        createPeerConnection(incomingOffer.callType);
-        document.getElementById("call-panel").dataset.callType = incomingOffer.callType || "voice";
+        await getLocalMedia(offer.callType === "video");
+        createPeerConnection(offer.callType || "voice");
+        document.getElementById("call-panel").dataset.callType = offer.callType || "voice";
         await peerConnection.setRemoteDescription(
-          new RTCSessionDescription(incomingOffer.sdp)
+          new RTCSessionDescription(offer.sdp)
         );
+        await applyPendingCandidates(offer.callId);
         const answer = await peerConnection.createAnswer();
         await peerConnection.setLocalDescription(answer);
         await push(callRef, {
           type: "answer",
           from: peerId,
+          callId: offer.callId,
           sdp: peerConnection.localDescription,
           timestamp: Date.now()
         });
+        incomingOffer = null;
         document.getElementById("accept-call").hidden = true;
         document.getElementById("decline-call").hidden = true;
+        document.getElementById("hangup-call").hidden = false;
         document.getElementById("call-status").textContent =
-          `${incomingOffer.callType === "video" ? "Video" : "Voice"} call connecting...`;
+          `${offer.callType === "video" ? "Video" : "Voice"} call connecting...`;
       } catch (error) {
         console.error("Could not accept call:", error);
         declineCall();
+        alert("Could not accept the call. Allow microphone/camera access and use HTTPS.");
       }
     };
 
     window.declineCall = function() {
+      const callId = activeCallId;
       incomingOffer = null;
-      if (callRef) push(callRef, { type: "hangup", from: peerId, timestamp: Date.now() }).catch(console.error);
+      if (callRef && callId) push(callRef, { type: "hangup", from: peerId, callId, timestamp: Date.now() }).catch(console.error);
       closeCall(false);
     };
 
     window.hangUp = function() {
-      if (callRef) push(callRef, { type: "hangup", from: peerId, timestamp: Date.now() }).catch(console.error);
+      const callId = activeCallId;
+      if (callRef && callId) push(callRef, { type: "hangup", from: peerId, callId, timestamp: Date.now() }).catch(console.error);
       closeCall(true);
     };
 
@@ -598,7 +677,10 @@
       document.getElementById("call-panel").removeAttribute("data-call-type");
       document.getElementById("accept-call").hidden = true;
       document.getElementById("decline-call").hidden = true;
+      document.getElementById("hangup-call").hidden = true;
       incomingOffer = null;
+      activeCallId = "";
+      pendingCandidates = [];
       if (resetStatus) document.getElementById("call-status").textContent = "";
     }
   </script>
