@@ -728,6 +728,22 @@
       localStream.getTracks().forEach((track) => connection.addTrack(track, localStream));
     }
 
+    function serializeDescription(description) {
+      if (!description?.type || !description.sdp) {
+        throw new Error("The browser did not produce a valid session description.");
+      }
+      return { type: description.type, sdp: description.sdp };
+    }
+
+    function isSessionDescription(description, expectedType) {
+      return Boolean(
+        description &&
+        description.type === expectedType &&
+        typeof description.sdp === "string" &&
+        description.sdp.length > 0
+      );
+    }
+
     async function applyPendingCandidates(callId) {
       const candidates = pendingCandidates.filter((entry) => entry.callId === callId);
       pendingCandidates = pendingCandidates.filter((entry) => entry.callId !== callId);
@@ -761,13 +777,14 @@
 
         const offer = await peerConnection.createOffer();
         await peerConnection.setLocalDescription(offer);
+        const sdp = serializeDescription(peerConnection.localDescription);
         await push(callRef, {
           type: "offer",
           from: peerId,
           callId: activeCallId,
           name: currentUser,
           callType,
-          sdp: peerConnection.localDescription,
+          sdp,
           timestamp: Date.now()
         });
       } catch (error) {
@@ -796,6 +813,10 @@
         try {
           if (signal.type === "offer") {
             if (!signal.callId || peerConnection || incomingOffer) return;
+            if (!isSessionDescription(signal.sdp, "offer")) {
+              console.warn("Ignoring malformed call offer:", signal.callId);
+              return;
+            }
             incomingOffer = signal;
             activeCallId = signal.callId;
             document.getElementById("call-panel").hidden = false;
@@ -829,6 +850,9 @@
             document.getElementById("call-status").textContent = "Another participant accepted the study invite.";
             closeCall(false);
           } else if (signal.type === "answer" && peerConnection && !peerConnection.remoteDescription) {
+            if (!isSessionDescription(signal.sdp, "answer")) {
+              throw new Error("The received call answer did not contain a valid session description.");
+            }
             await peerConnection.setRemoteDescription(new RTCSessionDescription(signal.sdp));
             await applyPendingCandidates(signal.callId);
             document.getElementById("accept-call").hidden = true;
@@ -866,11 +890,12 @@
         await applyPendingCandidates(offer.callId);
         const answer = await peerConnection.createAnswer();
         await peerConnection.setLocalDescription(answer);
+        const sdp = serializeDescription(peerConnection.localDescription);
         await push(callRef, {
           type: "answer",
           from: peerId,
           callId: offer.callId,
-          sdp: peerConnection.localDescription,
+          sdp,
           timestamp: Date.now()
         });
         incomingOffer = null;
