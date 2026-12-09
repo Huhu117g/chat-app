@@ -109,8 +109,8 @@
   </header>
 
   <label class="search-wrap">
-    <span class="visually-hidden">Search study tips or private chat</span>
-    <input class="search-input" id="study-search" type="search" placeholder="Search study tips or type private chat..." autocomplete="off">
+    <span class="visually-hidden">Search study tips</span>
+    <input class="search-input" id="study-search" type="search" autocomplete="off">
   </label>
 
   <main>
@@ -183,10 +183,6 @@
       <section class="section-block" id="search-results-section" aria-labelledby="search-results-title" hidden>
         <div class="section-heading"><div><h2 id="search-results-title"></h2><p>Search titles, explanations, steps, examples, and categories.</p></div></div>
         <div class="tip-grid" id="search-results"></div>
-        <section id="private-chat-search-result" class="profile-chat-link" aria-label="Private chat room" hidden>
-          <div><h3>Private chat room unlocked</h3><p>Open the private room setup to join a study room.</p></div>
-          <button class="button primary" id="unlock-private-chat" type="button">Open private chat</button>
-        </section>
       </section>
     </section>
 
@@ -209,7 +205,7 @@
 
     <section id="profile-screen" class="screen" aria-labelledby="profile-heading" hidden>
       <div class="page-heading"><div><div class="eyebrow">Your space</div><h1 id="profile-heading">Profile</h1><p>Your study activity is saved on this device.</p></div></div>
-      <section class="profile-chat-link" id="private-chat-link" hidden>
+      <section class="profile-chat-link" id="private-chat-link">
         <div><h3>Live Lessons</h3><p>Open the Lesson rooms by ID and Username.</p></div>
         <button class="button primary" id="open-chat" type="button" aria-controls="private-chat" aria-expanded="false">Join Room</button>
       </section>
@@ -290,6 +286,18 @@
       <button id="call-setup-skip" class="button" type="button">Skip this step</button>
       <button id="call-setup-later" class="button" type="button">Not now</button>
       <button id="call-setup-done" class="button" type="button" hidden>Done</button>
+    </div>
+  </div>
+</dialog>
+
+<dialog id="incoming-call-dialog" class="incoming-call-dialog" aria-labelledby="incoming-call-title">
+  <div class="dialog-content">
+    <div class="eyebrow">Incoming call</div>
+    <h2 id="incoming-call-title">Study time!</h2>
+    <p id="incoming-call-message" class="call-setup-description"></p>
+    <div class="call-setup-actions">
+      <button class="button primary" type="button" onclick="acceptCall()">Accept</button>
+      <button class="button danger" type="button" onclick="declineCall()">Reject</button>
     </div>
   </div>
 </dialog>
@@ -462,6 +470,8 @@
     const callSetupContinue = document.getElementById("call-setup-continue");
     const callSetupSkip = document.getElementById("call-setup-skip");
     const callSetupDone = document.getElementById("call-setup-done");
+    const incomingCallDialog = document.getElementById("incoming-call-dialog");
+    const incomingCallMessage = document.getElementById("incoming-call-message");
 
     async function readPermission(name) {
       if (!navigator.permissions?.query) return false;
@@ -826,12 +836,18 @@
             document.getElementById("hangup-call").hidden = true;
             document.getElementById("call-status").textContent =
               `Study time! ${signal.name || "Someone"} is inviting you to a ${signal.callType || "voice"} call.`;
+            incomingCallMessage.textContent =
+              `${signal.name || "Someone"} is inviting you to a ${signal.callType || "voice"} call.`;
+            if (!incomingCallDialog.open) incomingCallDialog.showModal();
             startRinging();
             if (document.hidden && "Notification" in window && Notification.permission === "granted") {
               try {
                 const notification = new Notification("Study time", {
                   body: `${signal.name || "Someone"} is inviting you to a ${signal.callType || "voice"} call.`,
-                  tag: `study-call-${signal.callId}`
+                  tag: `study-call-${signal.callId}`,
+                  requireInteraction: true,
+                  renotify: true,
+                  vibrate: [350, 180, 350]
                 });
                 notification.onclick = () => {
                   window.focus();
@@ -904,13 +920,16 @@
         document.getElementById("hangup-call").hidden = false;
         document.getElementById("call-status").textContent =
           `${offer.callType === "video" ? "Video" : "Voice"} call connecting...`;
+        incomingCallDialog.close();
       } catch (error) {
         console.error("Could not accept call:", error);
         cleanupCallMedia();
         document.getElementById("accept-call").hidden = false;
         document.getElementById("decline-call").hidden = false;
         document.getElementById("hangup-call").hidden = true;
-        document.getElementById("call-status").textContent = formatCallError(error, offer.callType);
+        const message = formatCallError(error, offer.callType);
+        document.getElementById("call-status").textContent = message;
+        incomingCallMessage.textContent = message;
         if (error.name === "NotAllowedError" || error.name === "PermissionDeniedError") {
           if (offer.callType === "video") cameraReady = false;
           else microphoneReady = false;
@@ -935,6 +954,7 @@
     function closeCall(resetStatus) {
       stopRinging();
       cleanupCallMedia();
+      if (incomingCallDialog.open) incomingCallDialog.close();
       document.getElementById("local-video").hidden = false;
       document.getElementById("call-panel").hidden = true;
       document.getElementById("call-panel").removeAttribute("data-call-type");

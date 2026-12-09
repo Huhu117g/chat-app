@@ -181,7 +181,6 @@ function renderSearch(query) {
       tip.categoryName
     ].join(" ").toLocaleLowerCase().includes(normalized))
     : [];
-  document.getElementById("private-chat-search-result").hidden = !normalized.includes("private chat");
   document.getElementById("explore-categories").hidden = Boolean(normalized);
   document.getElementById("search-results-section").hidden = !normalized;
   document.getElementById("search-results-title").textContent = normalized ? `Results for “${query.trim()}”` : "";
@@ -333,17 +332,6 @@ document.getElementById("back-to-explore").addEventListener("click", () => {
 });
 
 document.getElementById("daily-tip-details").addEventListener("click", () => openTip(tipOfDay.id));
-
-document.getElementById("unlock-private-chat").addEventListener("click", () => {
-  const privateChat = document.getElementById("private-chat");
-  document.getElementById("private-chat-link").hidden = false;
-  privateChat.hidden = false;
-  document.getElementById("open-chat").setAttribute("aria-expanded", "true");
-  document.getElementById("setup").hidden = false;
-  document.getElementById("chat-area").hidden = true;
-  showScreen("profile-screen");
-  privateChat.scrollIntoView({ behavior: "smooth", block: "start" });
-});
 
 challengeButton.addEventListener("click", () => {
   state.challengeDoneDate = todayKey;
