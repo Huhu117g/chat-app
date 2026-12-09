@@ -236,8 +236,10 @@
           <div id="call-panel" class="call-panel" hidden>
             <div class="call-videos">
               <video id="local-video" autoplay muted playsinline></video>
-              <video id="remote-video" autoplay playsinline></video>
+              <video id="remote-video" autoplay muted playsinline></video>
             </div>
+            <audio id="remote-audio" autoplay playsinline></audio>
+            <button id="enable-call-audio" class="call-button" type="button" hidden>Enable call audio</button>
             <div class="call-status-row">
               <span id="call-status" aria-live="polite">Preparing call...</span>
               <div class="call-status-actions">
@@ -342,6 +344,8 @@
     let ringtoneTimer = null;
     let callAudioContext = null;
     let callSetupStep = 0;
+    let notificationRegistration = null;
+    let notificationSetupWarning = "";
 
     function senderColorIndex(name) {
       let hash = 0;
@@ -555,6 +559,7 @@
         } else if (!supported) {
           callSetupStatus.textContent = "This browser does not support notifications. Calls can still ring while this page is open.";
         }
+        if (notificationSetupWarning) callSetupStatus.textContent = notificationSetupWarning;
       } else if (step.permission === "microphone") {
         callSetupContinue.textContent = "Allow microphone";
         if (microphoneReady) callSetupStatus.textContent = "Microphone permission is already enabled.";
@@ -574,6 +579,13 @@
       renderCallSetup();
       callSetupContinue.disabled = false;
       callSetupSkip.disabled = false;
+    }
+
+    async function registerNotificationWorker() {
+      if (!("serviceWorker" in navigator)) return null;
+      notificationRegistration = await navigator.serviceWorker.register("./service-worker.js");
+      await navigator.serviceWorker.ready;
+      return notificationRegistration;
     }
 
     async function prepareCallAudio() {
@@ -652,6 +664,8 @@
       }
       document.getElementById("local-video").srcObject = null;
       document.getElementById("remote-video").srcObject = null;
+      document.getElementById("remote-audio").srcObject = null;
+      document.getElementById("enable-call-audio").hidden = true;
     }
 
     callSetupContinue.addEventListener("click", async () => {
@@ -664,6 +678,15 @@
             callSetupStatus.textContent = "Notifications were denied. You can still receive call alerts while the page is open.";
             renderCallSetup();
             return;
+          }
+        }
+        if (permission === "notifications" && "Notification" in window && Notification.permission === "granted") {
+          try {
+            await registerNotificationWorker();
+            notificationSetupWarning = "";
+          } catch (error) {
+            console.error("Could not register the notification service worker:", error);
+            notificationSetupWarning = "Notifications are allowed, but background call alerts could not be set up in this browser.";
           }
         } else if (permission === "microphone" && !microphoneReady) {
           const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
@@ -692,6 +715,23 @@
     document.getElementById("call-setup-later").addEventListener("click", () => callSetupDialog.close());
     callSetupDone.addEventListener("click", () => callSetupDialog.close());
     document.getElementById("open-call-setup").addEventListener("click", openCallSetup);
+    document.getElementById("enable-call-audio").addEventListener("click", async () => {
+      const audio = document.getElementById("remote-audio");
+      try {
+        await audio.play();
+        document.getElementById("enable-call-audio").hidden = true;
+      } catch (error) {
+        console.error("Could not play remote call audio:", error);
+        document.getElementById("call-status").textContent = "Could not enable call audio. Check your browser's sound settings.";
+      }
+    });
+
+    navigator.serviceWorker?.addEventListener("message", (event) => {
+      if (event.data?.type === "incoming-call-action") {
+        if (event.data.action === "accept") window.acceptCall();
+        if (event.data.action === "reject") window.declineCall();
+      }
+    });
 
     function iceServers() {
       return {
@@ -729,8 +769,23 @@
         }
       };
       connection.ontrack = (event) => {
+        const remoteStream = event.streams[0] || new MediaStream([event.track]);
         const remoteVideo = document.getElementById("remote-video");
-        remoteVideo.srcObject = event.streams[0] || new MediaStream([event.track]);
+        const remoteAudio = document.getElementById("remote-audio");
+        remoteVideo.srcObject = remoteStream;
+        remoteAudio.srcObject = new MediaStream(remoteStream.getAudioTracks());
+        remoteAudio.play().then(() => {
+          document.getElementById("enable-call-audio").hidden = true;
+        }).catch((error) => {
+          console.warn("Remote audio needs a user gesture to play:", error);
+          document.getElementById("enable-call-audio").hidden = false;
+          document.getElementById("call-status").textContent = "Call connected. Select Enable call audio to hear the other person.";
+        });
+        if (callType === "video") {
+          remoteVideo.play().catch((error) => {
+            console.warn("Remote video could not autoplay:", error);
+          });
+        }
       };
       connection.onconnectionstatechange = () => {
         if (peerConnection !== connection) return;
@@ -851,17 +906,30 @@
             startRinging();
             if (document.hidden && "Notification" in window && Notification.permission === "granted") {
               try {
-                const notification = new Notification("Study time", {
+                if (!notificationRegistration && "serviceWorker" in navigator) {
+                  notificationRegistration = await registerNotificationWorker();
+                }
+                const notificationOptions = {
                   body: `${signal.name || "Someone"} is inviting you to a ${signal.callType || "voice"} call.`,
                   tag: `study-call-${signal.callId}`,
                   requireInteraction: true,
                   renotify: true,
-                  vibrate: [350, 180, 350]
-                });
-                notification.onclick = () => {
-                  window.focus();
-                  notification.close();
+                  vibrate: [350, 180, 350],
+                  actions: [
+                    { action: "accept", title: "Accept" },
+                    { action: "reject", title: "Reject" }
+                  ],
+                  data: { callId: signal.callId }
                 };
+                if (notificationRegistration) {
+                  await notificationRegistration.showNotification("Study time", notificationOptions);
+                } else {
+                  const notification = new Notification("Study time", notificationOptions);
+                  notification.onclick = () => {
+                    window.focus();
+                    notification.close();
+                  };
+                }
               } catch (error) {
                 console.error("Could not show call notification:", error);
               }
