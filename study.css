@@ -134,7 +134,15 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--blue); outl
 #private-chat .tip-detail { color: var(--muted); }
 #private-chat input { border-color: #313a52; background: #0e1320; color: #eef1ff; }
 #private-chat #chat-box { border-color: #2b344b; border-radius: 13px; background: #0d121e; }
-#private-chat .sender { color: #aebaff; }
+#private-chat .sender { font-weight: 750; }
+#private-chat .sender-color-0 { color: #aebaff; }
+#private-chat .sender-color-1 { color: #7ee0c3; }
+#private-chat .sender-color-2 { color: #ffb86b; }
+#private-chat .sender-color-3 { color: #ff8da1; }
+#private-chat .sender-color-4 { color: #c7a6ff; }
+#private-chat .sender-color-5 { color: #73d5ff; }
+#private-chat .sender-color-6 { color: #f0df73; }
+#private-chat .sender-color-7 { color: #ff9de1; }
 #private-chat .progress { color: #aebaff; }
 
 .chat-room-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }

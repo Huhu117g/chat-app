@@ -343,6 +343,14 @@
     let callAudioContext = null;
     let callSetupStep = 0;
 
+    function senderColorIndex(name) {
+      let hash = 0;
+      for (const character of name.toLocaleLowerCase()) {
+        hash = (hash * 31 + character.codePointAt(0)) >>> 0;
+      }
+      return hash % 8;
+    }
+
     window.joinRoom = function() {
       currentUser = document.getElementById("username").value.trim();
       const roomId = document.getElementById("room-id").value.trim();
@@ -396,8 +404,9 @@
         }
 
         const senderSpan = document.createElement("span");
-        senderSpan.className = "sender";
-        senderSpan.textContent = `${data.name || "Unknown"}:`;
+        const senderName = data.name || "Unknown";
+        senderSpan.className = `sender sender-color-${senderColorIndex(senderName)}`;
+        senderSpan.textContent = `${senderName}:`;
         msgDiv.appendChild(senderSpan);
         msgDiv.appendChild(document.createTextNode(` ${data.text || ""}`));
 
